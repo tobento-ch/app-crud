@@ -25,8 +25,8 @@ use Tobento\App\Crud\Field\FieldsInterface;
 use Tobento\App\Crud\Entity\EntityInterface;
 use Tobento\App\Crud\Button\Buttons;
 use Tobento\App\Crud\Exception\ActionProcessException;
+use Tobento\App\Language\ContentLanguagesInterface;
 use Tobento\Service\Translation\TranslatorInterface;
-use Tobento\Service\Language\LanguagesInterface;
 use Tobento\Service\Language\LanguageInterface;
 
 /**
@@ -45,13 +45,13 @@ class ActionProcessor implements ActionProcessorInterface
      * @param ContainerInterface $container
      * @param UrlResolverInterface $urlResolver
      * @param null|TranslatorInterface $translator
-     * @param null|LanguagesInterface $languages
+     * @param null|ContentLanguagesInterface $languages The content languages, used as the locales of the translatable fields.
      */
     public function __construct(
         ContainerInterface $container,
         protected UrlResolverInterface $urlResolver,
         protected null|TranslatorInterface $translator,
-        protected null|LanguagesInterface $languages,
+        protected null|ContentLanguagesInterface $languages,
     ) {
         $this->autowire = new Autowire($container);
     }
