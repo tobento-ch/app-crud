@@ -166,7 +166,7 @@ class CrudWriteRepositoryTest extends \Tobento\App\Crud\Testing\AbstractCrudTest
             $message = $e->getPrevious()->validation()->errors()->first()->message();
         }
         
-        $this->assertSame('The title.en is required.', $message);
+        $this->assertSame('The Title (English) is required.', $message);
     }
     
     public function testCreateMethodFailsIfActionNotFound()
@@ -207,7 +207,7 @@ class CrudWriteRepositoryTest extends \Tobento\App\Crud\Testing\AbstractCrudTest
             $message = $e->getPrevious()->validation()->errors()->first()->message();
         }
         
-        $this->assertSame('The title.en is required.', $message);
+        $this->assertSame('The Title (English) is required.', $message);
     }
 
     public function testUpdateByIdMethodFailsIfActionNotFound()
