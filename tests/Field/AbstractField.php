@@ -203,24 +203,51 @@ abstract class AbstractField extends TestCase
         // action rules:
         $field = new $fieldName('name');
         if (!is_null($defaultValidate)) {
-            $this->assertSame(['name' => $defaultValidate], $field->getValidationRulesForAction(action: 'undefined'));
+            $this->assertSame(
+                ['name' => [$defaultValidate, ':attribute' => 'Name']],
+                $field->getValidationRulesForAction(action: 'undefined')
+            );
         } else {
             $this->assertSame(null, $field->getValidationRulesForAction(action: 'undefined'));
         }
 
         $this->assertSame(
-            ['name' => 'required|string'],
+            ['name' => ['required|string', ':attribute' => 'Name']],
             $field->validate('required|string')->getValidationRulesForAction(action: 'store')
         );
         
         $this->assertSame(
-            ['name' => 'required|string'],
+            ['name' => ['required|string', ':attribute' => 'Name']],
             $field->validate(default: 'required|string')->getValidationRulesForAction(action: 'store')
         );        
         
         $this->assertSame(
-            ['name' => 'required|string'],
+            ['name' => ['required|string', ':attribute' => 'Name']],
             $field->validate(store: 'required|string')->getValidationRulesForAction(action: 'store')
+        );
+        
+        // uses the label as attribute (if the field supports a label):
+        $field = new $fieldName('name', 'Full Name');
+        
+        $this->assertSame(
+            ['name' => ['required|string', ':attribute' => $field->label()]],
+            $field->validate('required|string')->getValidationRulesForAction(action: 'store')
+        );
+        
+        // uses the last part of a dotted name if no label is given, e.g. a renamed item field:
+        $field = new $fieldName('items.1.price');
+        
+        $this->assertSame(
+            ['items.1.price' => ['required|string', ':attribute' => 'Price']],
+            $field->validate('required|string')->getValidationRulesForAction(action: 'store')
+        );
+        
+        // keeps an attribute already set in the rules:
+        $field = new $fieldName('name', 'Full Name');
+        
+        $this->assertSame(
+            ['name' => ['required|string', ':attribute' => 'Custom']],
+            $field->validate(['required|string', ':attribute' => 'Custom'])->getValidationRulesForAction(action: 'store')
         );
         
         if (!$withTranslatable) {
@@ -231,14 +258,21 @@ abstract class AbstractField extends TestCase
         $field = new $fieldName('name')->translatable();
         
         $this->assertSame(
-            ['name' => 'array', 'name.en' => 'required|string'],
+            [
+                'name' => ['array', ':attribute' => 'Name'],
+                'name.en' => ['required|string', ':attribute' => 'Name (EN)'],
+            ],
             $field->validate(update: 'required|string')->getValidationRulesForAction(action: 'update')
         );
         
         $field = new $fieldName('name')->translatable()->setLocales(['en' => 'EN', 'de' => 'DE']);
         
         $this->assertSame(
-            ['name' => 'array', 'name.en' => 'required|string', 'name.de' => 'required|string'],
+            [
+                'name' => ['array', ':attribute' => 'Name'],
+                'name.en' => ['required|string', ':attribute' => 'Name (EN)'],
+                'name.de' => ['required|string', ':attribute' => 'Name (DE)'],
+            ],
             $field->validate(update: 'required|string')->getValidationRulesForAction(action: 'update')
         );        
     }
