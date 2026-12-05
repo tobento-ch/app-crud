@@ -92,7 +92,7 @@ class FilterRequestedFiledsOnlyTest extends \Tobento\App\Crud\Test\Feature\TestC
         
         $http->followRedirects()
             ->assertStatus(200)
-            ->assertCrudFormFieldExists(field: 'items', errorText: 'The items.1.price_net is required.');
+            ->assertCrudFormFieldExists(field: 'items', errorText: 'The Price Net is required.');
 
         $this->assertSame(0, $this->getCrudRepository()->count());
     }
@@ -145,6 +145,6 @@ class FilterRequestedFiledsOnlyTest extends \Tobento\App\Crud\Test\Feature\TestC
         
         $http->followRedirects()
             ->assertStatus(200)
-            ->assertCrudFormFieldExists(field: 'items', errorText: 'The items.1.price_net is required.');
+            ->assertCrudFormFieldExists(field: 'items', errorText: 'The Price Net is required.');
     }
 }
