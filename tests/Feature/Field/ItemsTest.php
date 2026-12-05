@@ -176,7 +176,7 @@ class ItemsTest extends \Tobento\App\Crud\Test\Feature\TestCase
 
         $http->followRedirects()
             ->assertStatus(200)
-            ->assertCrudFormFieldExists(field: 'items.1.price', errorText: 'The items.1.price must be decimal.');
+            ->assertCrudFormFieldExists(field: 'items.1.price', errorText: 'The Price must be decimal.');
 
         $this->assertSame([1 => ['price' => '7.5']], $this->getCrudRepository()->findById(1)->get('items'));
     }
@@ -210,7 +210,7 @@ class ItemsTest extends \Tobento\App\Crud\Test\Feature\TestCase
 
         $http->followRedirects()
             ->assertStatus(200)
-            ->assertCrudFormFieldExists(field: 'items', errorText: 'The items must have at least 2 items.');
+            ->assertCrudFormFieldExists(field: 'items', errorText: 'The Items must have at least 2 items.');
 
         $this->assertSame([1 => ['price' => '7.5']], $this->getCrudRepository()->findById(1)->get('items'));
     }
