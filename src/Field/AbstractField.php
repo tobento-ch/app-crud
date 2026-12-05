@@ -786,7 +786,9 @@ abstract class AbstractField implements FieldInterface
     }
     
     /**
-     * Returns the validation rules for the given action or null if none.
+     * Returns the validation rules for the given action or null if none, with the field label as attribute
+     * used in the validation messages. Translatable fields get the rules for each locale,
+     * with the label and the locale name as attribute, e.g. "Title (English)".
      *
      * @param string $action
      * @return null|array Must include fieldname e.g. ['fieldname' => $rules]
@@ -808,17 +810,56 @@ abstract class AbstractField implements FieldInterface
         }
         
         if (!$this->isTranslatable()) {
-            return [$this->name() => $rules];
+            return [$this->name() => $this->addValidationAttribute(rules: $rules, attribute: $this->validationAttribute())];
         }
         
         $localizedRules = [];
-        $localizedRules[$this->name()] = 'array';
+        $localizedRules[$this->name()] = $this->addValidationAttribute(rules: 'array', attribute: $this->validationAttribute());
         
-        foreach(array_keys($this->locales()) as $locale) {
-            $localizedRules[$this->name().'.'.$locale] = $rules;
+        foreach($this->locales() as $locale => $localeName) {
+            $localizedRules[$this->name().'.'.$locale] = $this->addValidationAttribute(
+                rules: $rules,
+                attribute: sprintf('%s (%s)', $this->validationAttribute(), $localeName),
+            );
         }
         
         return $localizedRules;
+    }
+    
+    /**
+     * Returns the attribute used in the validation messages.
+     *
+     * The label if one is given, otherwise the last part of the name,
+     * as fields get renamed, e.g. by items "price" becomes "items.1.price".
+     *
+     * @return string
+     */
+    protected function validationAttribute(): string
+    {
+        $label = $this->label();
+        
+        if ($label !== '' && $label !== ucfirst($this->name())) {
+            return $label;
+        }
+        
+        // e.g. "items.1.price" becomes "Price":
+        $segments = explode('.', $this->name());
+        return ucfirst(end($segments));
+    }
+    
+    /**
+     * Returns the rules with the given attribute used in the validation messages.
+     * An attribute already set in the rules is kept.
+     *
+     * @param mixed $rules
+     * @param string $attribute
+     * @return array
+     */
+    protected function addValidationAttribute(mixed $rules, string $attribute): array
+    {
+        $rules = is_array($rules) ? $rules : [$rules];
+        $rules[':attribute'] ??= $attribute;
+        return $rules;
     }
 
     /**
