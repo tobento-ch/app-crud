@@ -131,7 +131,7 @@ class UpdateTest extends \Tobento\App\Crud\Test\Feature\TestCase
         
         $http->followRedirects()
             ->assertStatus(200)
-            ->assertCrudFormFieldExists(field: 'email', errorText: 'The email must be a string.');
+            ->assertCrudFormFieldExists(field: 'email', errorText: 'The Email must be a string.');
 
         $this->assertSame('tom@example.com', $this->getCrudRepository()->findById(1)->get('email'));
     }
