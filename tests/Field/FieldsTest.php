@@ -355,7 +355,10 @@ class FieldsTest extends TestCase
             new Field\Text('bar'),
         );
         
-        $this->assertSame(['foo' => 'string'], $fields->getValidationRulesForAction('create'));
+        $this->assertSame(
+            ['foo' => ['string', ':attribute' => 'Foo']],
+            $fields->getValidationRulesForAction('create')
+        );
     }
     
     public function testGetIteraterMethod()
