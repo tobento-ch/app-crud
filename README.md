@@ -2604,6 +2604,24 @@ protected function configureFields(ActionInterface $action): iterable|FieldsInte
 
 The field validation is using the [Validation Service](https://github.com/tobento-ch/service-validation) to validate the field.
 
+**Validation Messages**
+
+The validation messages use the field label as attribute, e.g. "The SKU is required.". Translatable fields add the locale name, e.g. "The Title (English) is required.". You may set your own attribute using the ```:attribute``` parameter:
+
+```php
+use Tobento\App\Crud\Action\ActionInterface;
+use Tobento\App\Crud\Field\FieldsInterface;
+use Tobento\App\Crud\Field;
+
+protected function configureFields(ActionInterface $action): iterable|FieldsInterface
+{
+    return [
+        new Field\Text(name: 'sku', label: 'SKU')
+            ->validate(['required|alnum', ':attribute' => 'Stock Keeping Unit']),
+    ];
+}
+```
+
 **applyValidationAttributes**
 
 By default, HTML validation attributes gets created based on your ```validate``` rules and applied for the fields [text](#text-field), [textarea](#textarea-field), [texteditor](#texteditor-field), [select](#select-field). You may disable it using the ```applyValidationAttributes``` method if you want to add validation attributes by yourself.
@@ -2633,7 +2651,7 @@ localized values for you.
 
 This is useful for any content that should exist in more than one language,
 such as titles, descriptions, slugs, or text blocks. The available locales are
-defined in your application's Language configuration.
+the [content languages](https://github.com/tobento-ch/app-language#content-languages).
 
 ```php
 use Tobento\App\Crud\Action\ActionInterface;
@@ -2664,7 +2682,7 @@ protected function configureColumns(): iterable|ColumnsInterface
 
 **Supported Locales**
 
-All locales are supported as defined in the [Language Config](https://github.com/tobento-ch/app-language#language-config).
+All [content languages](https://github.com/tobento-ch/app-language#content-languages) are supported. By default, these are the languages of the default area. In a backend app editing the content of a frontend app, define the content area.
 
 ### Machine Translator
 
