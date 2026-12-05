@@ -747,7 +747,7 @@ class AbstractCrudTestCaseTest extends AbstractCrudTestCase
                 
         $http->followRedirects()
             ->assertStatus(200)
-            ->assertCrudFormFieldExists(field: 'smartphone', errorText: 'The smartphone is required.');
+            ->assertCrudFormFieldExists(field: 'smartphone', errorText: 'The Smartphone is required.');
     }
     
     public function testAssertCrudFormFieldExistsWithErrorTextThrowsIfIncorrect()
@@ -884,7 +884,7 @@ class AbstractCrudTestCaseTest extends AbstractCrudTestCase
             ->assertCrudFormFieldExists(
                 field: 'translatable',
                 translatable: true,
-                errorText: 'The translatable.en must only contain letters [a-zA-Z] and numbers.',
+                errorText: 'The Translatable (en) must only contain letters [a-zA-Z] and numbers.',
             );
     }
     
@@ -988,11 +988,11 @@ class AbstractCrudTestCaseTest extends AbstractCrudTestCase
                 
         $http->followRedirects()
             ->assertStatus(200)
-            ->assertCrudFormFieldExists(field: 'smartphone', errorText: 'The smartphone is required.')
+            ->assertCrudFormFieldExists(field: 'smartphone', errorText: 'The Smartphone is required.')
             ->assertCrudFormFieldExists(
                 field: 'translatable',
                 //translatable: true,
-                errorText: 'The translatable.en must only contain letters [a-zA-Z] and numbers.',
+                errorText: 'The Translatable (en) must only contain letters [a-zA-Z] and numbers.',
             );
         
         $this->assertSame(0, $this->getCrudRepository()->count());
@@ -1034,7 +1034,7 @@ class AbstractCrudTestCaseTest extends AbstractCrudTestCase
         
         $http->followRedirects()
             ->assertStatus(200)
-            ->assertCrudFormFieldExists(field: 'smartphone', errorText: 'The smartphone must be a string.');
+            ->assertCrudFormFieldExists(field: 'smartphone', errorText: 'The Smartphone must be a string.');
     }
     
     public function testDeleteAction()
@@ -1096,7 +1096,7 @@ class AbstractCrudTestCaseTest extends AbstractCrudTestCase
         $http->followRedirects()
             ->assertStatus(200)
             ->assertCrudIndexEntityCount(5)
-            ->assertCrudFormFieldExists(field: 'smartphone', errorText: 'The smartphone must be a string.');
+            ->assertCrudFormFieldExists(field: 'smartphone', errorText: 'The Smartphone must be a string.');
     }
     
     public function testBulkDeleteAction()
