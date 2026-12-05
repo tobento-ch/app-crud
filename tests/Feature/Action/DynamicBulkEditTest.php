@@ -335,7 +335,7 @@ class DynamicBulkEditTest extends \Tobento\App\Crud\Test\Feature\TestCase
         $http->followRedirects()
             ->assertStatus(200)
             ->assertCrudIndexEntityCount(1)
-            ->assertBodyContains('The email must be a valid email address.');
+            ->assertBodyContains('The Email must be a valid email address.');
         
         $this->assertSame('tom@example.com', $this->getCrudRepository()->findById(1)->get('email'));
     }
