@@ -86,7 +86,7 @@ class OptionsTest extends AbstractField
                     text: (string)$item->get('name'),
                 );
             })
-            ->setEntity(new Entity(['color' => ['1', '2']]));
+            ->setEntity(new Entity(['id' => 1, 'color' => ['1', '2']]));
         
         $action = new Action\Index()->setEntities(new Entities([
             new Entity(['id' => 1, 'color' => ['1', '2']]),
@@ -98,6 +98,113 @@ class OptionsTest extends AbstractField
         $rendered = $field->render();
         $this->assertStringContainsString('red', $rendered);
         $this->assertStringContainsString('blue', $rendered);
+    }
+    
+    public function testIndexValuesMethodUsedIfEntityHasNoValue()
+    {
+        $repo = $this->createRepository();
+        $repo->create(['name' => 'red']);
+        $repo->create(['name' => 'blue']);
+
+        $field = new Field\Options(name: 'color')
+            ->repository($repo)
+            ->toOption(function(object $item, ViewInterface $view, Field\Options $options): Field\Option {        
+                return new Field\Option(
+                    value: (string)$item->get('id'),
+                    text: (string)$item->get('name'),
+                );
+            })
+            ->indexValues(fn (ActionInterface $action): array => [1 => ['2'], 2 => ['1']]);
+        
+        $action = new Action\Index()->setEntities(new Entities([
+            new Entity(['id' => 1]),
+            new Entity(['id' => 2]),
+        ]));
+        
+        $field->setEntity(new Entity(['id' => 1]));
+        $field->processIndexAction(action: $action, field: $field, view: Factory::createView());
+        
+        $rendered = $field->render();
+        $this->assertStringNotContainsString('red', $rendered);
+        $this->assertStringContainsString('blue', $rendered);
+        
+        $field->setEntity(new Entity(['id' => 2]));
+        $field->processIndexAction(action: $action, field: $field, view: Factory::createView());
+        
+        $rendered = $field->render();
+        $this->assertStringContainsString('red', $rendered);
+        $this->assertStringNotContainsString('blue', $rendered);
+    }
+    
+    public function testIndexValuesMethodEntityValueBeforeIndexValues()
+    {
+        $repo = $this->createRepository();
+        $repo->create(['name' => 'red']);
+        $repo->create(['name' => 'blue']);
+
+        $field = new Field\Options(name: 'color')
+            ->repository($repo)
+            ->toOption(function(object $item, ViewInterface $view, Field\Options $options): Field\Option {        
+                return new Field\Option(
+                    value: (string)$item->get('id'),
+                    text: (string)$item->get('name'),
+                );
+            })
+            ->indexValues(fn (ActionInterface $action): array => [1 => ['2']]);
+        
+        $action = new Action\Index()->setEntities(new Entities([
+            new Entity(['id' => 1, 'color' => ['1']]),
+        ]));
+        
+        $field->setEntity(new Entity(['id' => 1, 'color' => ['1']]));
+        $field->processIndexAction(action: $action, field: $field, view: Factory::createView());
+        
+        $rendered = $field->render();
+        $this->assertStringContainsString('red', $rendered);
+        $this->assertStringNotContainsString('blue', $rendered);
+    }
+    
+    public function testIndexValuesMethodCalledOncePerPage()
+    {
+        $repo = $this->createRepository();
+        $repo->create(['name' => 'red']);
+        
+        $calls = 0;
+
+        $field = new Field\Options(name: 'color')
+            ->repository($repo)
+            ->toOption(function(object $item, ViewInterface $view, Field\Options $options): Field\Option {        
+                return new Field\Option(
+                    value: (string)$item->get('id'),
+                    text: (string)$item->get('name'),
+                );
+            })
+            ->indexValues(function (ActionInterface $action) use (&$calls): array {
+                $calls++;
+                return [1 => ['1'], 2 => ['1']];
+            });
+        
+        $action = new Action\Index()->setEntities(new Entities([
+            new Entity(['id' => 1]),
+            new Entity(['id' => 2]),
+        ]));
+        
+        foreach ([1, 2] as $id) {
+            $field->setEntity(new Entity(['id' => $id]));
+            $field->processIndexAction(action: $action, field: $field, view: Factory::createView());
+        }
+        
+        $this->assertSame(1, $calls);
+    }
+    
+    public function testFilterWhereMethod()
+    {
+        $field = new Field\Options(name: 'color');
+        $this->assertNull($field->getFilterWhere());
+        
+        $where = fn (string $selected): array => ['id' => ['in' => [$selected]]];
+        $field->filterWhere($where);
+        $this->assertSame($where, $field->getFilterWhere());
     }
     
     public function testProcessShow()
@@ -121,6 +228,56 @@ class OptionsTest extends AbstractField
         $rendered = $field->render();
         $this->assertStringContainsString('red', $rendered);
         $this->assertStringContainsString('blue', $rendered);        
+    }
+    
+    public function testProcessShowMethodUsesSelectedIfEntityHasNoValue()
+    {
+        $repo = $this->createRepository();
+        $repo->create(['name' => 'red']);
+        $repo->create(['name' => 'blue']);
+        
+        $field = new Field\Options(name: 'color')
+            ->repository($repo)
+            ->toOption(function(object $item, ViewInterface $view, Field\Options $options): Field\Option {        
+                return new Field\Option(
+                    value: (string)$item->get('id'),
+                    text: (string)$item->get('name'),
+                );
+            })
+            ->selected(value: ['2'], action: 'show');
+        
+        $action = new Action\Show()->setFields(new Field\Fields($field));
+        $actionProcessor = Factory::createActionProcessor();
+        $actionProcessor->processFields(action: $action);
+        $field = $action->fields()->get(name: $field->name());
+
+        $rendered = $field->render();
+        $this->assertStringNotContainsString('red', $rendered);
+        $this->assertStringContainsString('blue', $rendered);
+    }
+    
+    public function testProcessShowMethodUsesEntityValueBeforeSelected()
+    {
+        $repo = $this->createRepository();
+        $repo->create(['name' => 'red']);
+        $repo->create(['name' => 'blue']);
+        
+        $field = new Field\Options(name: 'color')
+            ->repository($repo)
+            ->toOption(function(object $item, ViewInterface $view, Field\Options $options): Field\Option {        
+                return new Field\Option(
+                    value: (string)$item->get('id'),
+                    text: (string)$item->get('name'),
+                );
+            })
+            ->selected(value: ['2'], action: null)
+            ->setEntity(new Entity(['color' => ['1']]));
+
+        $field->processShow(field: $field, view: Factory::createView());
+
+        $rendered = $field->render();
+        $this->assertStringContainsString('red', $rendered);
+        $this->assertStringNotContainsString('blue', $rendered);
     }
     
     public function testProcessCreateEditRendersSearchInput()
