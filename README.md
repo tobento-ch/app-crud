@@ -1721,6 +1721,8 @@ new Field\Options('categories')
     )
 ```
 
+If the entity has no value for the field, the selected values are used on the `show` action too, see [Values Stored Outside The Row](#options-field).
+
 **Placeholder**
 
 Use the ```placeholder``` method to define a placeholder text for the serach input element:
@@ -1749,6 +1751,86 @@ new Field\Options('categories')
 ```
 
 You may check out the [Validate Field](#validate-field) section for more detail.
+
+**Values Stored Outside The Row**
+
+If the chosen values are not stored in a column of the entity, but for instance in a pivot table, the field cannot read them from the entity. Use the following methods to read and filter them yourself:
+
+- `selected` with the `show` action: the values displayed on the show page.
+- `indexValues`: the values of all entities of the index page, keyed by entity id. Called once per page.
+- `filterWhere`: the where parameters of the index filter for the selected value, instead of filtering the column.
+
+The example below stores the categories of an article in a pivot table using the `ManyToMany` relation of the [Repository Relation Service](https://github.com/tobento-ch/service-repository-relation#many-to-many). Any other storage works the same way.
+
+```php
+use Tobento\App\Crud\Action\ActionInterface;
+use Tobento\App\Crud\Field;
+use Tobento\App\Crud\Field\FieldInterface;
+use Tobento\App\Crud\Input\InputInterface;
+use Tobento\Service\Repository\Relation\ManyToMany;
+
+// the categories of an article, stored in the pivot table "article_categories":
+$relation = new ManyToMany(
+    name: 'categories',
+    table: 'article_categories',
+    // the storage of the pivot table, e.g. the storage of the articles repository:
+    storage: $storage,
+    repository: $categoriesRepository,
+);
+
+new Field\Options('categories')
+    ->repository($categoriesRepository)
+    ->toOption(/* ... */)
+    
+    // not stored in a column:
+    ->storable(false)
+    
+    // the chosen ids, on the edit, copy and show action:
+    ->selected(
+        value: function (FieldInterface $field) use ($relation): array {
+            return $relation->findRelatedIdsForOwner(ownerId: $field->entity()->id());
+        },
+        action: 'edit|copy|show',
+    )
+    
+    // the chosen ids of all entities of the index page, keyed by entity id:
+    ->indexValues(function (ActionInterface $action) use ($relation): array {
+        $articleIds = [];
+        
+        foreach ($action->entities() as $entity) {
+            $articleIds[] = $entity->id();
+        }
+        
+        // e.g. [5 => [1, 3], 6 => [2]]
+        return $relation->findRelatedIdsGroupedByOwner(ownerIds: $articleIds);
+    })
+    
+    // the index filter: the articles having the selected category:
+    ->filterWhere(function (string $selected) use ($relation): array {
+        return ['id' => ['in' => $relation->findOwnerIdsForRelated(relatedId: $selected)]];
+    })
+    
+    // storing the chosen ids, after the entity is stored (its id is needed) and on update:
+    ->process('stored', function (ActionInterface $action, FieldInterface $field) use ($relation): void {
+        $relation->updateRelatedForOwner(
+            ownerId: $field->entity()->id(),
+            relatedIds: $action->getInput()->get('categories', []),
+        );
+    })
+    ->process('update', function (InputInterface $input, FieldInterface $field) use ($relation): void {
+        $relation->updateRelatedForOwner(
+            ownerId: $field->entity()->id(),
+            relatedIds: $input->get('categories', []),
+        );
+    })
+    
+    // deleting the chosen ids with the entity:
+    ->process('delete', function (FieldInterface $field) use ($relation): void {
+        $relation->updateRelatedForOwner(ownerId: $field->entity()->id(), relatedIds: []);
+    });
+```
+
+Values stored in the entity are always used first, so these methods have no effect on fields with a column.
 
 #### PrimaryId Field
 
@@ -5311,6 +5393,8 @@ protected function configureFilters(ActionInterface $action): iterable|FiltersIn
 }
 ```
 
+For [Options Fields](#options-field) and [Single Options Fields](#single-options-field) an [options filter](#options-filter) is displayed. An options field defining [filterWhere](#options-field) passes it to its filter, so values stored outside of the row can be filtered.
+
 If you want a custom filter for the field just do not display the filter using the ```except``` method and add your custom filter with the group ```field```:
 
 ```php
@@ -5711,6 +5795,12 @@ protected function configureFilters(ActionInterface $action): iterable|FiltersIn
             // you may change the comparison:
             ->comparison('like') // = (default)
             // '=', '!=', '>', '<', '>=', '<=', '<>', '<=>', 'like', 'not like', 'contains'
+            
+            // or you may define the where parameters for the selected value yourself,
+            // e.g. for values stored in a pivot table (the comparison is not used then):
+            ->whereUsing(function (string $selected) use ($relation): array {
+                return ['id' => ['in' => $relation->findOwnerIdsForRelated(relatedId: $selected)]];
+            })
             
             // hide on default:
             ->open(false)
