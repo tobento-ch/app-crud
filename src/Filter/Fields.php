@@ -245,6 +245,7 @@ class Fields
                 ->searchColumns(...$field->getSearchColumns())
                 ->placeholder($field->getPlaceholder())
                 ->comparison('contains')
+                ->whereUsing($field->getFilterWhere())
                 ->open($this->open);
         }
         
