@@ -103,6 +103,67 @@ class OptionsTest extends TestCase
         $this->assertTrue($filter->isActive());
     }
     
+    public function testWhereUsingMethodReturnsWhereOfCallable()
+    {
+        $repo = $this->createRepository();
+        $repo->create(['sku' => 'red']);
+        $repo->create(['sku' => 'blue']);
+        
+        $filter = new Options(name: 'foo', field: 'sku')
+            ->repository($repo)
+            ->toOption(function(object $item, ViewInterface $view, Options $options): Option {        
+                return new Option(
+                    value: (string)$item->get('id'),
+                    text: (string)$item->get('sku'),
+                );
+            })
+            ->whereUsing(fn (string $selected): array => ['id' => ['in' => [$selected, '5']]]);
+        
+        $filter->apply(
+            input: new Input(['foo' => '2']),
+            filters: new Filters(),
+            action: new Index()->setFields(new Fields(
+                new Field\Text(name: 'sku'),
+            )),
+        );
+        
+        $this->assertSame(['foo' => '2'], $filter->getAppliedParameters());
+        $this->assertSame(['id' => ['in' => ['2', '5']]], $filter->getWhereParameters());
+        $this->assertTrue($filter->isActive());
+    }
+    
+    public function testWhereUsingMethodNotCalledIfNothingSelected()
+    {
+        $repo = $this->createRepository();
+        $repo->create(['sku' => 'red']);
+        
+        $called = false;
+        
+        $filter = new Options(name: 'foo', field: 'sku')
+            ->repository($repo)
+            ->toOption(function(object $item, ViewInterface $view, Options $options): Option {        
+                return new Option(
+                    value: (string)$item->get('id'),
+                    text: (string)$item->get('sku'),
+                );
+            })
+            ->whereUsing(function (string $selected) use (&$called): array {
+                $called = true;
+                return ['id' => ['in' => [$selected]]];
+            });
+        
+        $filter->apply(
+            input: new Input([]),
+            filters: new Filters(),
+            action: new Index()->setFields(new Fields(
+                new Field\Text(name: 'sku'),
+            )),
+        );
+        
+        $this->assertSame([], $filter->getWhereParameters());
+        $this->assertFalse($called);
+    }
+    
     public function testApplyValueIgnoresInvalidValue()
     {
         $repo = $this->createRepository();
