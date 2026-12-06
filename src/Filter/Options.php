@@ -96,6 +96,11 @@ class Options extends AbstractFilter
     ];
     
     /**
+     * @var null|callable(string): array
+     */
+    protected $whereUsing = null;
+    
+    /**
      * @var array
      */
     protected array $attributes = [];
@@ -319,6 +324,10 @@ class Options extends AbstractFilter
         if ((empty($this->getSelected()) && $this->getSelected() !== '0') || empty($this->fieldName())) {
             return [];
         }
+        
+        if (!is_null($this->whereUsing)) {
+            return ($this->whereUsing)($this->getSelected());
+        }
 
         $value = $this->getSelected();
         
@@ -448,6 +457,19 @@ class Options extends AbstractFilter
     public function getComparison(): string
     {
         return $this->comparison;
+    }
+    
+    /**
+     * Sets a callable returning the where parameters for the selected value,
+     * used instead of the comparison on the field, e.g. for values stored in a pivot table.
+     *
+     * @param null|callable(string): array $where
+     * @return static $this
+     */
+    public function whereUsing(null|callable $where): static
+    {
+        $this->whereUsing = $where;
+        return $this;
     }
     
     /**
