@@ -88,6 +88,16 @@ class Options extends AbstractField implements LiveAwareInterface
     protected null|array $indexOptions = null;
     
     /**
+     * @var null|callable(ActionInterface): array<array-key, mixed>
+     */
+    protected $indexValues = null;
+    
+    /**
+     * @var null|callable(string): array
+     */
+    protected $filterWhere = null;
+    
+    /**
      * Create a new Options.
      *
      * @param string $name
@@ -385,6 +395,43 @@ class Options extends AbstractField implements LiveAwareInterface
     }
     
     /**
+     * Sets a callable returning the values of the entities of the index page, keyed by entity id,
+     * used if an entity has no value, e.g. for values stored in a pivot table.
+     * Called once per page.
+     *
+     * @param null|callable(ActionInterface): array<array-key, mixed> $values
+     * @return static $this
+     */
+    public function indexValues(null|callable $values): static
+    {
+        $this->indexValues = $values;
+        return $this;
+    }
+    
+    /**
+     * Sets a callable returning the where parameters for the selected filter value,
+     * used instead of filtering the column, e.g. for values stored in a pivot table.
+     *
+     * @param null|callable(string): array $where
+     * @return static $this
+     */
+    public function filterWhere(null|callable $where): static
+    {
+        $this->filterWhere = $where;
+        return $this;
+    }
+    
+    /**
+     * Returns the callable returning the where parameters for the selected filter value, or null if none.
+     *
+     * @return null|callable(string): array
+     */
+    public function getFilterWhere(): null|callable
+    {
+        return $this->filterWhere;
+    }
+    
+    /**
      * Sets the option.
      *
      * @param callable $optionFactory
@@ -453,13 +500,17 @@ class Options extends AbstractField implements LiveAwareInterface
     public function processIndexAction(ActionInterface $action, FieldInterface $field, ViewInterface $view): void
     {
         if (is_null($this->indexOptions)) {
+            // the values not stored in the rows, e.g. in a pivot table, keyed by entity id:
+            $indexValues = is_null($this->indexValues) ? [] : ($this->indexValues)($action);
+            
             // collect all values:
             $values = [];
             $queryValues = [];
             
-            foreach($action->entities() as $id => $entity) {
-                if (!empty($value = $entity->get($field->name(), []))) {
-                    $values[$id] = $value;
+            // keyed by entity id, as the options are looked up by the entity id of the field:
+            foreach($action->entities() as $entity) {
+                if (!empty($value = $entity->get($field->name(), $indexValues[$entity->id()] ?? []))) {
+                    $values[$entity->id()] = $value;
                     
                     foreach($value as $val) {
                         $queryValues[] = $val;
@@ -522,7 +573,9 @@ class Options extends AbstractField implements LiveAwareInterface
      */
     public function processShow(FieldInterface $field, ViewInterface $view): void
     {
-        $options = $field->entity()->get($field->name(), []);
+        // the selected are used if the entity has no value, e.g. for values stored in a pivot table:
+        $selected = $field instanceof Options ? $field->getSelected() : [];
+        $options = $field->entity()->get($field->name(), $selected);
         $items = $this->getSelectedOptions(selected: $options);
         
         $html = '';
