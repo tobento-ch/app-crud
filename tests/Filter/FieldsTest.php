@@ -14,10 +14,12 @@ declare(strict_types=1);
 namespace Tobento\App\Crud\Test\Filter;
 
 use PHPUnit\Framework\TestCase;
+use Tobento\App\Crud\Action\Index;
 use Tobento\App\Crud\Filter;
 use Tobento\App\Crud\Filter\Fields;
 use Tobento\App\Crud\Filter\Input;
 use Tobento\App\Crud\Field;
+use Tobento\App\Crud\Input\Input as CrudInput;
 use Tobento\App\Crud\Test\Factory;
 use Tobento\Service\Repository\RepositoryInterface;
 use Tobento\Service\Repository\Storage\Column;
@@ -254,6 +256,38 @@ class FieldsTest extends TestCase
         
         $this->assertInstanceof(Filter\Options::class, $filter);
         $this->assertSame('contains', $filter->getComparison());
+    }
+    
+    public function testOptionsFieldPassesFilterWhere()
+    {
+        $repo = $this->createRepository();
+        $repo->create(['name' => 'red']);
+        $repo->create(['name' => 'blue']);
+        
+        $fields = new Fields()
+            ->fields(new Field\Fields(
+                new Field\Options(name: 'name')
+                    ->repository($repo)
+                    ->toOption(function(object $item, ViewInterface $view, Field\Options $options): Field\Option {        
+                        return new Field\Option(
+                            value: (string)$item->get('id'),
+                            text: (string)$item->get('name'),
+                        );
+                    })
+                    ->filterWhere(fn (string $selected): array => ['id' => ['in' => [$selected]]])
+            ));
+        
+        $filters = $fields->toFilters();
+        $filter = $filters[0] ?? null;
+        
+        $filter->apply(
+            input: new CrudInput(['field' => ['name' => '2']]),
+            filters: new Filter\Filters(),
+            action: new Index(),
+        );
+        
+        $this->assertInstanceof(Filter\Options::class, $filter);
+        $this->assertSame(['id' => ['in' => ['2']]], $filter->getWhereParameters());
     }
     
     public function testRendersDatetimeLocalFilter()
