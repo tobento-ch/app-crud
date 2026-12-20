@@ -32,6 +32,7 @@ A simple and modular CRUD system.
             - [Html Field](#html-field)
             - [Items Field](#items-field)
             - [Options Field](#options-field)
+            - [Prices Field](#prices-field)
             - [PrimaryId Field](#primaryid-field)
             - [Radios Field](#radios-field)
             - [Search Engine Preview Field](#search-engine-preview-field)
@@ -1832,6 +1833,158 @@ new Field\Options('categories')
 
 Values stored in the entity are always used first, so these methods have no effect on fields with a column.
 
+#### Prices Field
+
+The **Prices** field displays a section of price rows, such as the price, price breaks or special prices, using the [service-money](https://github.com/tobento-ch/service-money) package. It extends the [Items Field](#items-field).
+
+```
+composer require tobento/service-money
+```
+
+The name is the column and the key prefix of the rows. All sections of a column are stored in one flat list in the format of the service-money prices factory, e.g. ```prices.regular``` stores its rows as ```regular1```, ```regular2``` and ```prices.break``` as ```break1```, ```break2``` in the ```prices``` column. Store the column as JSON, e.g. using ```new Column\Json('prices')```.
+
+On update, the posted rows replace all stored rows of the column. So post all rows of all sections stored in the same column, e.g. when importing or using the [Crud Write Repository](#crud-write-repository).
+
+To sort or filter by price, store the price in its own column when writing the prices column, e.g. in your repository by creating the prices with the ```PricesFactoryInterface``` and storing the found price. The field only stores the price rows.
+
+```php
+use Tobento\App\Crud\Field;
+
+new Field\Prices(name: 'prices.regular', label: 'Price')
+    // set if the prices are entered gross (default) or net, and the currency shown after the amounts:
+    ->usesGross(usesGross: true, currency: 'CHF')
+    
+    // you may set another text after the amounts, 'CHF incl. tax' as default from above:
+    ->priceSuffix('CHF incl. VAT') // or '' for none
+    
+    // display exactly one row without add, move and delete:
+    ->single()
+    
+    // you may set the price as optional, e.g. a minimum value:
+    ->priceRequired(required: false)
+    
+    // adds the tax class select, using the tax classes from the container if no options:
+    ->withTax()
+    
+    // adds the discount in percent and the discount price:
+    ->withDiscount()
+    
+    // adds the currency select, using the currencies from the container if no options:
+    ->withCurrencies()
+    
+    // adds the user role select, using the roles of the acl if no options:
+    ->withRoles()
+    
+    // adds the country select:
+    ->withCountries(options: ['CH' => 'Switzerland', 'DE' => 'Germany'])
+    
+    // adds active, e.g. to switch a price off without deleting it:
+    ->withActive()
+    
+    // adds active, available from and available to:
+    ->withDates()
+    
+    // adds the priority, prices with a higher priority are used before cheaper ones:
+    ->withPriority()
+    
+    // adds own fields to each row, stored with the price:
+    ->withField(
+        new Field\Text(name: 'meta.note', label: 'Note'),
+    )
+    
+    // methods from items:
+    
+    // you may display the rows as card layout:
+    ->displayAsCard()
+    
+    // you may restrict the rows:
+    ->validate('required|minItems:1|maxItems:30')
+    
+    // you may define the rows number to be displayed on default:
+    ->defaultItems(num: 1)
+    
+    // you may define a custom add text:
+    ->addText('Add new price')
+    
+    // you may not display the label text on create and edit action:
+    ->withoutLabel();
+```
+
+With ```withCurrencies```, the currency is chosen per row, so the default text after the amounts is ```incl. tax``` or ```excl. tax``` only.
+
+**Price Breaks**
+
+A section named ```prices.break``` stores its rows with the ```break``` type. Use ```withQuantity``` to add the quantity and ```withTaxFrom``` to store the tax class of the price on the price breaks, as they have no tax class select.
+
+```php
+use Tobento\App\Crud\Field;
+
+new Field\Prices(name: 'prices.regular', label: 'Price')
+    ->single()
+    ->withTax();
+
+new Field\Prices(name: 'prices.break', label: 'Price Breaks')
+    // the minimum quantity:
+    ->withQuantity(min: 2)
+    
+    // the tax class of the first row of the price section:
+    ->withTaxFrom(name: 'prices.regular');
+```
+
+**Row Fields**
+
+Use the ```onCreateField``` method of the [Items Field](#items-field) to modify the row fields of a section, e.g. their validation.
+
+```php
+use Tobento\App\Crud\Field;
+use Tobento\App\Crud\Field\FieldInterface;
+
+new Field\Prices(name: 'prices.regular', label: 'Price')
+    ->onCreateField(function (FieldInterface $field, int $index, array $rowInput): FieldInterface {
+        if ($field->name() === 'gross') {
+            $field->validate('required|decimal|minNum:1');
+        }
+        
+        return $field;
+    });
+```
+
+**Extending**
+
+To change the row fields everywhere, you may extend the field and override a create field method, such as ```createPriceField```, ```createTaxField``` or ```createCurrencyField```. Override ```createRowFields``` to change the fields or their order.
+
+```php
+use Tobento\App\Crud\Field;
+use Tobento\App\Crud\Field\FieldInterface;
+
+class ShopPrices extends Field\Prices
+{
+    protected function createPriceField(string $amount, string $suffix): FieldInterface
+    {
+        return parent::createPriceField(amount: $amount, suffix: $suffix)
+            ->validate('required|decimal|minNum:1');
+    }
+}
+```
+
+**Index And Show**
+
+The index action displays the regular price of the column and the number of other prices. The show action displays the prices of the section. Both require the ```PricesFactoryInterface``` and ```PriceFormatterInterface``` of service-money to be available in the app container.
+
+You may set another price formatter for the field, e.g. another currency format. The callable is autowired.
+
+```php
+use Tobento\App\Crud\Field;
+use Tobento\Service\Money\Currency\CurrenciesInterface;
+use Tobento\Service\Money\Price\PriceFormatter;
+use Tobento\Service\Money\Price\PriceFormatterInterface;
+
+new Field\Prices(name: 'prices.regular', label: 'Price')
+    ->priceFormatter(function (CurrenciesInterface $currencies): PriceFormatterInterface {
+        return new PriceFormatter(currencies: $currencies);
+    });
+```
+
 #### PrimaryId Field
 
 The primary id field will not be displayed on the ```create```, ```edit``` and ```show``` view. In additon, it cannot be edited at all.
@@ -3123,6 +3276,25 @@ new Field\Text(name: 'foo')
             new Field\Formatter\Date(),
             new Field\Formatter\CssClass('float-right text-700'),
         )
+    );
+```
+
+**Price Formatter**
+
+Formats a stored amount as price, e.g. CHF 20.00, net or gross as the prices factory is configured. Requires the [service-money](https://github.com/tobento-ch/service-money) package.
+
+```php
+use Tobento\App\Crud\Field;
+use Tobento\Service\Money\Price\PriceFactoryInterface;
+use Tobento\Service\Money\Price\PriceFormatterInterface;
+
+new Field\Text(name: 'price')
+    ->formatValue(
+        formatter: new Field\Formatter\Price(
+            priceFactory: $priceFactory, // PriceFactoryInterface
+            priceFormatter: $priceFormatter, // PriceFormatterInterface
+        ),
+        action: 'index',
     );
 ```
 
