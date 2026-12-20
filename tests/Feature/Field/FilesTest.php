@@ -122,6 +122,21 @@ class FilesTest extends \Tobento\App\Crud\Test\Feature\TestCase
         return $this;
     }
 
+    protected function withTranslatableFiles(): static
+    {
+        return $this->withFile(function () {
+            return new Field\Files('files')
+                ->translatable()
+                ->file(function(Field\File $file): void {
+                    $file->translatable();
+                    $file->fileSource(function(Field\FileSource $fs): void {
+                        $fs->storage(name: 'uploads-public');
+                        $fs->allowedExtensions('jpg', 'txt');
+                    });
+                });
+        });
+    }
+
     public function testIndexActionDisplaysFile()
     {
         $fileStorage = $this->fakeFileStorage();
@@ -308,6 +323,199 @@ class FilesTest extends \Tobento\App\Crud\Test\Feature\TestCase
         $this->assertSame('fs-profile.jpg', $this->getCrudRepository()->findById(1)->get('files.1.src'));
         $this->assertSame('fs-profile1.jpg', $this->getCrudRepository()->findById(1)->get('files.2.src'));
         $this->assertSame('uploads-public', $this->getCrudRepository()->findById(1)->get('files.0.storage'));
+    }
+    
+    public function testUpdateActionDeletesFilesOfRemovedItems(): void
+    {
+        $fileStorage = $this->fakeFileStorage();
+        $http = $this->fakeHttp();
+        $http->request(method: 'PATCH', uri: $this->generateUpdateUri(id: 1))->body([
+            'files' => [
+                ['order' => 0],
+                ['order' => 1],
+            ],
+        ]);
+        
+        $this->getSeedFactory([
+            'files' => [['src' => 'fs-a.jpg'], ['src' => 'fs-b.jpg'], ['src' => 'fs-c.jpg']]
+        ])->times(1)->create();
+        $storage = $fileStorage->storage(name: 'uploads-public');
+        $storage->write(path: 'fs-a.jpg', content: 'content');
+        $storage->write(path: 'fs-b.jpg', content: 'content');
+        $storage->write(path: 'fs-c.jpg', content: 'content');
+        
+        $http->response()->assertStatus(302)->assertLocation($this->generateIndexUri());
+        
+        $this->assertTrue($storage->exists(path: 'fs-a.jpg'));
+        $this->assertTrue($storage->exists(path: 'fs-b.jpg'));
+        $this->assertFalse($storage->exists(path: 'fs-c.jpg'));
+        $this->assertSame(2, count($this->getCrudRepository()->findById(1)->get('files')));
+        $this->assertSame('fs-a.jpg', $this->getCrudRepository()->findById(1)->get('files.0.src'));
+        $this->assertSame('fs-b.jpg', $this->getCrudRepository()->findById(1)->get('files.1.src'));
+    }
+    
+    public function testUpdateActionKeepsFilesIfReordered(): void
+    {
+        $fileStorage = $this->fakeFileStorage();
+        $http = $this->fakeHttp();
+        $http->request(method: 'PATCH', uri: $this->generateUpdateUri(id: 1))->body([
+            'files' => [
+                ['order' => 1],
+                ['order' => 0],
+            ],
+        ]);
+        
+        $this->getSeedFactory([
+            'files' => [['src' => 'fs-a.jpg'], ['src' => 'fs-b.jpg']]
+        ])->times(1)->create();
+        $storage = $fileStorage->storage(name: 'uploads-public');
+        $storage->write(path: 'fs-a.jpg', content: 'content');
+        $storage->write(path: 'fs-b.jpg', content: 'content');
+        
+        $http->response()->assertStatus(302)->assertLocation($this->generateIndexUri());
+        
+        $this->assertTrue($storage->exists(path: 'fs-a.jpg'));
+        $this->assertTrue($storage->exists(path: 'fs-b.jpg'));
+        $this->assertSame('fs-b.jpg', $this->getCrudRepository()->findById(1)->get('files.0.src'));
+        $this->assertSame('fs-a.jpg', $this->getCrudRepository()->findById(1)->get('files.1.src'));
+    }
+    
+    public function testUpdateActionKeepsFilesIfFieldIsNotSent(): void
+    {
+        $fileStorage = $this->fakeFileStorage();
+        $http = $this->fakeHttp();
+        $http->request(method: 'PATCH', uri: $this->generateUpdateUri(id: 1))->body([
+            'title' => 'bar',
+        ]);
+        
+        $this->getSeedFactory([
+            'title' => 'foo',
+            'files' => [['src' => 'fs-a.jpg'], ['src' => 'fs-b.jpg']],
+        ])->times(1)->create();
+        $storage = $fileStorage->storage(name: 'uploads-public');
+        $storage->write(path: 'fs-a.jpg', content: 'content');
+        $storage->write(path: 'fs-b.jpg', content: 'content');
+        
+        $http->response()->assertStatus(302)->assertLocation($this->generateIndexUri());
+        
+        $this->assertTrue($storage->exists(path: 'fs-a.jpg'));
+        $this->assertTrue($storage->exists(path: 'fs-b.jpg'));
+        $this->assertSame('bar', $this->getCrudRepository()->findById(1)->get('title'));
+        $this->assertSame(2, count($this->getCrudRepository()->findById(1)->get('files')));
+    }
+    
+    public function testUpdateActionDeletesFileIfSrcIsEmpty(): void
+    {
+        $fileStorage = $this->fakeFileStorage();
+        $http = $this->fakeHttp();
+        $http->request(method: 'PATCH', uri: $this->generateUpdateUri(id: 1))->body([
+            'files' => [
+                ['src' => ''],
+                ['order' => 1],
+            ],
+        ]);
+        
+        $this->getSeedFactory([
+            'files' => [['src' => 'fs-a.jpg'], ['src' => 'fs-b.jpg']]
+        ])->times(1)->create();
+        $storage = $fileStorage->storage(name: 'uploads-public');
+        $storage->write(path: 'fs-a.jpg', content: 'content');
+        $storage->write(path: 'fs-b.jpg', content: 'content');
+        
+        $http->response()->assertStatus(302)->assertLocation($this->generateIndexUri());
+        
+        $this->assertFalse($storage->exists(path: 'fs-a.jpg'));
+        $this->assertTrue($storage->exists(path: 'fs-b.jpg'));
+        $this->assertSame(1, count($this->getCrudRepository()->findById(1)->get('files')));
+        $this->assertSame('fs-b.jpg', $this->getCrudRepository()->findById(1)->get('files.0.src'));
+    }
+    
+    public function testUpdateActionTranslatableKeepsFileOfLocaleNotInInput(): void
+    {
+        $this->withTranslatableFiles();
+        
+        $fileStorage = $this->fakeFileStorage();
+        $http = $this->fakeHttp();
+        $http->request(method: 'PATCH', uri: $this->generateUpdateUri(id: 1))->body([
+            'files' => [
+                ['src' => ['en' => $http->getFileFactory()->createImage('fs-a-en-new.jpg', 50, 50)]],
+            ],
+        ]);
+        
+        $this->getSeedFactory([
+            'files' => [['src' => ['en' => 'fs-a-en.jpg', 'de' => 'fs-a-de.jpg']]],
+        ])->times(1)->create();
+        $storage = $fileStorage->storage(name: 'uploads-public');
+        $storage->write(path: 'fs-a-en.jpg', content: 'content');
+        $storage->write(path: 'fs-a-de.jpg', content: 'content');
+        
+        $http->response()->assertStatus(302)->assertLocation($this->generateIndexUri());
+        
+        $storage->assertCreated('fs-a-en-new.jpg');
+        $this->assertFalse($storage->exists(path: 'fs-a-en.jpg'));
+        $this->assertTrue($storage->exists(path: 'fs-a-de.jpg'));
+        $this->assertSame('fs-a-en-new.jpg', $this->getCrudRepository()->findById(1)->get('files.0.src.en'));
+        $this->assertSame('fs-a-de.jpg', $this->getCrudRepository()->findById(1)->get('files.0.src.de'));
+    }
+    
+    public function testUpdateActionTranslatableDeletesFilesOfAllLocalesOfRemovedItems(): void
+    {
+        $this->withTranslatableFiles();
+        
+        $fileStorage = $this->fakeFileStorage();
+        $http = $this->fakeHttp();
+        $http->request(method: 'PATCH', uri: $this->generateUpdateUri(id: 1))->body([
+            'files' => [
+                ['order' => 0],
+            ],
+        ]);
+        
+        $this->getSeedFactory([
+            'files' => [
+                ['src' => ['en' => 'fs-a-en.jpg', 'de' => 'fs-a-de.jpg']],
+                ['src' => ['en' => 'fs-b-en.jpg', 'de' => 'fs-b-de.jpg']],
+            ],
+        ])->times(1)->create();
+        $storage = $fileStorage->storage(name: 'uploads-public');
+        $storage->write(path: 'fs-a-en.jpg', content: 'content');
+        $storage->write(path: 'fs-a-de.jpg', content: 'content');
+        $storage->write(path: 'fs-b-en.jpg', content: 'content');
+        $storage->write(path: 'fs-b-de.jpg', content: 'content');
+        
+        $http->response()->assertStatus(302)->assertLocation($this->generateIndexUri());
+        
+        $this->assertTrue($storage->exists(path: 'fs-a-en.jpg'));
+        $this->assertTrue($storage->exists(path: 'fs-a-de.jpg'));
+        $this->assertFalse($storage->exists(path: 'fs-b-en.jpg'));
+        $this->assertFalse($storage->exists(path: 'fs-b-de.jpg'));
+        $this->assertSame(1, count($this->getCrudRepository()->findById(1)->get('files')));
+    }
+    
+    public function testUpdateActionTranslatableKeepsFileStillUsedByAnotherItem(): void
+    {
+        $this->withTranslatableFiles();
+        
+        $fileStorage = $this->fakeFileStorage();
+        $http = $this->fakeHttp();
+        $http->request(method: 'PATCH', uri: $this->generateUpdateUri(id: 1))->body([
+            'files' => [
+                ['order' => 0],
+            ],
+        ]);
+        
+        $this->getSeedFactory([
+            'files' => [
+                ['src' => ['en' => 'fs-shared.jpg']],
+                ['src' => ['de' => 'fs-shared.jpg']],
+            ],
+        ])->times(1)->create();
+        $storage = $fileStorage->storage(name: 'uploads-public');
+        $storage->write(path: 'fs-shared.jpg', content: 'content');
+        
+        $http->response()->assertStatus(302)->assertLocation($this->generateIndexUri());
+        
+        $this->assertTrue($storage->exists(path: 'fs-shared.jpg'));
+        $this->assertSame(1, count($this->getCrudRepository()->findById(1)->get('files')));
     }
     
     public function testDeleteActionDeletesFile()
