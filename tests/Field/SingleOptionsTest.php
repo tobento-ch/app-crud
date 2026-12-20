@@ -429,4 +429,54 @@ class SingleOptionsTest extends AbstractField
         
         $this->assertInstanceof(\Tobento\App\Crud\Field\LiveAwareInterface::class, $field);
     }
+    
+    public function testProcessSaveMethodKeepsIntegerValue(): void
+    {
+        $field = new Field\SingleOptions(name: 'editor');
+        $input = new Input(['editor' => 1]);
+        $field->processSave(field: $field, input: $input);
+        
+        $this->assertSame(['editor' => 1], $input->all());
+    }
+    
+    public function testProcessSaveMethodDeletesInvalidValue(): void
+    {
+        $field = new Field\SingleOptions(name: 'editor');
+        $input = new Input(['editor' => ['1']]);
+        $field->processSave(field: $field, input: $input);
+        
+        $this->assertSame([], $input->all());
+    }
+    
+    public function testValidOptionsRulePassesWithIntegerValue(): void
+    {
+        $repo = $this->createRepository();
+        $repo->create(['name' => 'foo']);
+        $repo->create(['name' => 'bar']);
+        
+        $field = new Field\SingleOptions(name: 'name')->repository($repo);
+        
+        $validation = Factory::createValidator()->validate(
+            data: ['name' => 1],
+            rules: $field->getValidationRulesForAction('update'),
+        );
+        
+        $this->assertTrue($validation->isValid());
+    }
+    
+    public function testValidOptionsRuleFailsWithIntegerValueNotFound(): void
+    {
+        $repo = $this->createRepository();
+        $repo->create(['name' => 'foo']);
+        $repo->create(['name' => 'bar']);
+        
+        $field = new Field\SingleOptions(name: 'name')->repository($repo);
+        
+        $validation = Factory::createValidator()->validate(
+            data: ['name' => 3],
+            rules: $field->getValidationRulesForAction('update'),
+        );
+        
+        $this->assertFalse($validation->isValid());
+    }
 }
