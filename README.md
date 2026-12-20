@@ -56,6 +56,7 @@ A simple and modular CRUD system.
         - [Field Texts](#field-texts)
         - [Field Resolving](#field-resolving)
         - [Custom Field Action](#custom-field-action)
+        - [Import And Export Field](#import-and-export-field)
     - [Actions](#actions)
         - [Build in Actions](#build-in-actions)
             - [Index Action](#index-action)
@@ -1832,6 +1833,8 @@ new Field\Options('categories')
 ```
 
 Values stored in the entity are always used first, so these methods have no effect on fields with a column.
+
+The field also provides its values to the [import and export](#import-and-export-field) of the [App Import Export](https://github.com/tobento-ch/app-import-export) bulk actions: on export the stored value, otherwise the value of `indexValues`, so values stored in a pivot table are exported too. On import the values are used as they are.
 
 #### Prices Field
 
@@ -3749,6 +3752,42 @@ protected function configureFields(ActionInterface $action): iterable|FieldsInte
     ];
 }
 ```
+
+### Import And Export Field
+
+Fields whose stored value is not the value of an import or export file, e.g. values stored in a pivot table or blocks stored in their own repository, may implement the following interfaces. They are used by the bulk actions of the [App Import Export](https://github.com/tobento-ch/app-import-export), which needs to be installed first:
+
+```
+composer require tobento/app-import-export
+```
+
+- `ExportableFieldInterface`: `exportValue()` returns the value of the entity for an export file.
+- `ImportableFieldInterface`: `importInput()` returns the input of the field for an imported value. The field saves the input with its store and update processes as usual.
+
+```php
+use Tobento\App\Crud\Action\ActionInterface;
+use Tobento\App\Crud\Entity\EntityInterface;
+use Tobento\App\Crud\Field\AbstractField;
+use Tobento\App\Crud\Field\ExportableFieldInterface;
+use Tobento\App\Crud\Field\ImportableFieldInterface;
+
+class TagsField extends AbstractField implements ExportableFieldInterface, ImportableFieldInterface
+{
+    public function exportValue(EntityInterface $entity, ActionInterface $action): mixed
+    {
+        // the names of the tags stored in a pivot table, e.g. ['News', 'Events']:
+        return $this->tagRepository->findTagNamesForEntity(entityId: $entity->id());
+    }
+    
+    public function importInput(mixed $value, ActionInterface $action): mixed
+    {
+        // the ids of the tag names, the input the field saves, e.g. [3, 7]:
+        return $this->tagRepository->findTagIdsByNames(names: is_array($value) ? $value : []);
+    }
+}
+```
+
+The [Options Field](#options-field) implements both interfaces.
 
 ## Actions
 
