@@ -192,7 +192,8 @@ body.crud {max-width: 100%;}
   line-height: var(--text-input-lh);
   min-height: 3rem;
 }
-.crud-select-input-btn.small {min-height: 2rem;}
+.crud-select-input-btn.small {min-height: 2rem; font-size: var(--text-xs);}
+.crud-select-input-btn.small .crud-select-option {padding: 0;}
 .crud-select-input-btn:hover {border-style: solid; border-color: var(--color-hover);}
 .crud-select-input-dropdown {
   position: absolute;
