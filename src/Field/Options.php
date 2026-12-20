@@ -17,6 +17,7 @@ use InvalidArgumentException;
 use LogicException;
 use Psr\Container\ContainerInterface;
 use Tobento\App\Crud\Action\ActionInterface;
+use Tobento\App\Crud\Entity\Entities;
 use Tobento\App\Crud\Entity\EntityInterface;
 use Tobento\App\Crud\Input\InputInterface;
 use Tobento\Service\Iterable\Iter;
@@ -32,7 +33,7 @@ use Tobento\Service\View\ViewInterface;
 /**
  * Options
  */
-class Options extends AbstractField implements LiveAwareInterface
+class Options extends AbstractField implements LiveAwareInterface, ExportableFieldInterface, ImportableFieldInterface
 {
     use Traits\Hidden;
     use Traits\Live;
@@ -429,6 +430,49 @@ class Options extends AbstractField implements LiveAwareInterface
     public function getFilterWhere(): null|callable
     {
         return $this->filterWhere;
+    }
+    
+    /**
+     * Returns the value of the entity for an export file: the stored value,
+     * otherwise the value of the index values, e.g. the ids stored in a pivot table.
+     *
+     * @param EntityInterface $entity
+     * @param ActionInterface $action
+     * @return mixed
+     */
+    public function exportValue(EntityInterface $entity, ActionInterface $action): mixed
+    {
+        $value = $entity->get($this->name());
+        
+        if (is_array($value)) {
+            return array_values($value);
+        }
+        
+        if (is_null($this->indexValues)) {
+            return [];
+        }
+        
+        // the values not stored in the row, keyed by entity id:
+        $entitiesAction = clone $action;
+        $entitiesAction->setEntities(new Entities([$entity]));
+        
+        $values = ($this->indexValues)($entitiesAction);
+        $values = is_array($values) ? ($values[$entity->id()] ?? []) : [];
+        
+        return is_array($values) ? array_values($values) : [];
+    }
+    
+    /**
+     * Returns the input of the field for the imported value: the values as they are,
+     * validated against the options when saving. A value not being an array is skipped by the field.
+     *
+     * @param mixed $value
+     * @param ActionInterface $action
+     * @return mixed
+     */
+    public function importInput(mixed $value, ActionInterface $action): mixed
+    {
+        return $value;
     }
     
     /**
