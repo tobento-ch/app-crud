@@ -610,5 +610,92 @@ class OptionsTest extends AbstractField
         );
         
         $this->assertInstanceof(\Tobento\App\Crud\Field\LiveAwareInterface::class, $field);
-    }    
+    }
+    
+    public function testThatImplementsExportableAndImportableFieldInterfaces()
+    {
+        $field = new Field\Options(name: 'tags');
+        
+        $this->assertInstanceof(Field\ExportableFieldInterface::class, $field);
+        $this->assertInstanceof(Field\ImportableFieldInterface::class, $field);
+    }
+    
+    public function testExportValueMethodReturnsStoredValue()
+    {
+        $field = new Field\Options(name: 'tags');
+        
+        $value = $field->exportValue(
+            entity: new Entity(['id' => 1, 'tags' => ['2' => '2', '5' => '5']]),
+            action: new Action\Edit(),
+        );
+        
+        $this->assertSame(['2', '5'], $value);
+    }
+    
+    public function testExportValueMethodReturnsIndexValuesIfNotStored()
+    {
+        $field = new Field\Options(name: 'tags')
+            ->indexValues(function (ActionInterface $action): array {
+                // only the exported entity:
+                $this->assertSame([1], $action->entities()->ids());
+                return [1 => [3, 4], 2 => [5]];
+            });
+        
+        $value = $field->exportValue(
+            entity: new Entity(['id' => 1]),
+            action: new Action\Edit(),
+        );
+        
+        $this->assertSame([3, 4], $value);
+    }
+    
+    public function testExportValueMethodReturnsEmptyArrayIfEntityHasNoIndexValues()
+    {
+        $field = new Field\Options(name: 'tags')
+            ->indexValues(function (ActionInterface $action): array {
+                return [2 => [5]];
+            });
+        
+        $value = $field->exportValue(
+            entity: new Entity(['id' => 1]),
+            action: new Action\Edit(),
+        );
+        
+        $this->assertSame([], $value);
+    }
+    
+    public function testExportValueMethodReturnsEmptyArrayWithoutValue()
+    {
+        $field = new Field\Options(name: 'tags');
+        
+        $value = $field->exportValue(
+            entity: new Entity(['id' => 1]),
+            action: new Action\Edit(),
+        );
+        
+        $this->assertSame([], $value);
+    }
+    
+    public function testExportValueMethodDoesNotChangeEntitiesOfAction()
+    {
+        $action = new Action\Index();
+        $action->setEntities(new Entities([new Entity(['id' => 7]), new Entity(['id' => 8])]));
+        
+        $field = new Field\Options(name: 'tags')
+            ->indexValues(function (ActionInterface $action): array {
+                return [1 => [3]];
+            });
+        
+        $field->exportValue(entity: new Entity(['id' => 1]), action: $action);
+        
+        $this->assertSame([7, 8], $action->entities()->ids());
+    }
+    
+    public function testImportInputMethodReturnsValue()
+    {
+        $field = new Field\Options(name: 'tags');
+        
+        $this->assertSame(['3', '4'], $field->importInput(value: ['3', '4'], action: new Action\Store()));
+        $this->assertSame('3, 4', $field->importInput(value: '3, 4', action: new Action\Store()));
+    }
 }
