@@ -584,7 +584,7 @@ class SingleOptions extends AbstractField implements LiveAwareInterface
         
         $value = $input->get($field->name());
         
-        if (!is_string($value)) {
+        if (!is_string($value) && !is_int($value)) {
             $input->delete($field->name());
             return;
         }
@@ -598,14 +598,15 @@ class SingleOptions extends AbstractField implements LiveAwareInterface
     protected function validOptionsRule(): Passes
     {
         return new Passes(
-            passes: function(string $value): bool {
-
+            passes: function(mixed $value): bool {
+                if (!is_string($value) && !is_int($value)) {
+                    return false;
+                }
+                
                 $where = $this->baseWhere;
                 $where[$this->storeColumn] = ['=' => $value];
                 
-                $count = $this->getRepository()->count(where: $where);
-
-                return 1 === $count;
+                return 1 === $this->getRepository()->count(where: $where);
             },
             errorMessage: 'The :attribute items are invalid.',
         );
