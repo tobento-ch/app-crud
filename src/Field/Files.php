@@ -14,12 +14,15 @@ declare(strict_types=1);
 namespace Tobento\App\Crud\Field;
 
 use InvalidArgumentException;
+use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Http\Message\UploadedFileInterface;
 use Tobento\App\Crud\Action\ActionInterface;
 use Tobento\App\Crud\Entity\EntityInterface;
+use Tobento\App\Crud\Event\FileSourceDeleted;
 use Tobento\App\Crud\Input\InputInterface;
 use Tobento\Service\FileStorage\StoragesInterface;
 use Tobento\Service\Message\MessageInterface;
+use Tobento\Service\Picture\Generator\PictureGeneratorInterface;
 use Tobento\Service\Requester\RequesterInterface;
 use Tobento\Service\Responser\ResponserInterface;
 use Tobento\Service\Validation\Rule\Passes;
@@ -161,7 +164,11 @@ class Files extends AbstractField implements FieldsAwareInterface
         
         $input = $action->getInput();
         $inputSrc = $input->get($this->name().'.src', []);
-        $input->delete($this->name().'.src');
+        
+        // only delete if exists, as deleting creates missing parent keys:
+        if ($input->has($this->name().'.src')) {
+            $input->delete($this->name().'.src');
+        }
         
         // skip if no files are selected:
         if (
@@ -296,14 +303,25 @@ class Files extends AbstractField implements FieldsAwareInterface
      * @param ActionInterface $action
      * @param FieldInterface $field
      * @param InputInterface $input
+     * @param StoragesInterface $storages
+     * @param PictureGeneratorInterface $pictureGenerator
+     * @param EventDispatcherInterface $eventDispatcher
      * @return void
      */
     public function processSave(
         ActionInterface $action,
         FieldInterface $field,
         InputInterface $input,
+        StoragesInterface $storages,
+        PictureGeneratorInterface $pictureGenerator,
+        EventDispatcherInterface $eventDispatcher,
     ): void {
         if (! $input->has($field->name())) {
+            // a new entity gets an empty list, an update without the field keeps the stored files:
+            if ($action->getFieldActionType() === 'store') {
+                $input->set($field->name(), []);
+                $field->storable(true);
+            }
             return;
         }
         
@@ -315,10 +333,134 @@ class Files extends AbstractField implements FieldsAwareInterface
         
         usort($files, fn($a, $b) => ($a['order'] ?? 0) <=> ($b['order'] ?? 0));
         
+        if ($action->getFieldActionType() === 'update') {
+            $this->deleteUnusedFiles(
+                action: $action,
+                storedFiles: $field->entity()->get($field->name(), []),
+                files: $files,
+                storages: $storages,
+                pictureGenerator: $pictureGenerator,
+                eventDispatcher: $eventDispatcher,
+            );
+        }
+        
         $input->set($field->name(), $files);
         
         $field->storable(true);
         return;
+    }
+    
+    /**
+     * Deletes the files of the stored items no longer used by the new items,
+     * e.g. if an import or an approved revision has fewer items than stored.
+     *
+     * The new items hold the final paths, as the file source fields are processed before,
+     * so files kept for a locale not in the input or copied files are not deleted.
+     *
+     * @param ActionInterface $action
+     * @param mixed $storedFiles
+     * @param array<array-key, mixed> $files
+     * @param StoragesInterface $storages
+     * @param PictureGeneratorInterface $pictureGenerator
+     * @param EventDispatcherInterface $eventDispatcher
+     * @return void
+     */
+    protected function deleteUnusedFiles(
+        ActionInterface $action,
+        mixed $storedFiles,
+        array $files,
+        StoragesInterface $storages,
+        PictureGeneratorInterface $pictureGenerator,
+        EventDispatcherInterface $eventDispatcher,
+    ): void {
+        if (!is_array($storedFiles) || empty($storedFiles)) {
+            return;
+        }
+        
+        $unusedPaths = array_diff($this->collectFilePaths($storedFiles), $this->collectFilePaths($files));
+        
+        if (empty($unusedPaths)) {
+            return;
+        }
+        
+        $fileSource = $this->createFileSource($action);
+        
+        if (is_null($fileSource) || !$storages->has($fileSource->getStorageName())) {
+            return;
+        }
+        
+        $storage = $storages->get($fileSource->getStorageName());
+        $pictureDefinition = $fileSource->getPictureDefinition();
+        
+        foreach ($unusedPaths as $path) {
+            if (! $storage->exists(path: $path)) {
+                continue;
+            }
+            
+            $storage->delete(path: $path);
+            
+            if ($pictureDefinition) {
+                $pictureGenerator->pictureRepository()->delete(
+                    path: $path,
+                    definition: $pictureDefinition,
+                );
+            }
+            
+            $eventDispatcher->dispatch(new FileSourceDeleted($path));
+        }
+    }
+    
+    /**
+     * Returns the file paths of the given items, of all locales if translatable.
+     *
+     * @param array<array-key, mixed> $files
+     * @return array<int, string>
+     */
+    protected function collectFilePaths(array $files): array
+    {
+        $paths = [];
+        
+        foreach ($files as $file) {
+            if (!is_array($file)) {
+                continue;
+            }
+            
+            $src = $file['src'] ?? null;
+            
+            if (is_string($src) && $src !== '') {
+                $paths[] = $src;
+                continue;
+            }
+            
+            if (!is_array($src)) {
+                continue;
+            }
+            
+            foreach ($src as $path) {
+                if (is_string($path) && $path !== '') {
+                    $paths[] = $path;
+                }
+            }
+        }
+        
+        return array_values(array_unique($paths));
+    }
+    
+    /**
+     * Returns the configured file source of the file field.
+     *
+     * @param ActionInterface $action
+     * @return null|FileSource
+     */
+    protected function createFileSource(ActionInterface $action): null|FileSource
+    {
+        foreach ($this->configureFile(new File('file', ''))->getFields($action) as $field) {
+            if ($field instanceof FileSource) {
+                return $field;
+            }
+        }
+        
+        return null;
     }
     
     /**
